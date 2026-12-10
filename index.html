@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Поймай квадрат</title>
+<style>
+  :root{
+    --neon: #39ff88;
+    --neon-soft: rgba(57,255,136,.55);
+    --blue: #9fd8ff;
+    --panel: #0e151d;
+    --text: #e6f1ea;
+    --muted: #7d8f9c;
+  }
+  *{ box-sizing: border-box; }
+  html, body{ height: 100%; }
+  body{
+    margin: 0; padding: 16px; min-height: 100dvh;
+    display: flex; align-items: center; justify-content: center;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    color: var(--text);
+    background: radial-gradient(1100px 700px at 50% -15%, #17232f 0%, #0a0e13 55%, #05070a 100%);
+    -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; overflow: hidden;
+  }
+  .game{ width: min(720px, 100%); display: flex; flex-direction: column; gap: 14px; }
+  .hud{ display: flex; align-items: center; justify-content: space-between; gap: 12px; position: relative; z-index: 20; }
+  .stat-wrap{ position: relative; }
+  .stat{
+    display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-radius: 14px;
+    background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.01));
+    border: 1px solid rgba(255,255,255,.08); backdrop-filter: blur(6px);
+  }
+  .stat .label{ font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .stat .value{ font-size: 26px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; color: var(--neon); text-shadow: 0 0 14px var(--neon-soft); }
+  .stat.best .value{ color: var(--blue); text-shadow: 0 0 14px rgba(120,200,255,.5); }
+  .stat.bump{ animation: bump .25s ease; }
+  @keyframes bump{ 50%{ transform: scale(1.1); } }
+
+  .reset-btn{
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 28px; height: 28px; margin-left: 2px; padding: 0;
+    border-radius: 8px; border: 1px solid rgba(57,255,136,.28);
+    background: rgba(57,255,136,.08); color: var(--neon);
+    font-size: 16px; line-height: 1; cursor: pointer;
+    transition: background .15s ease, transform .2s ease, border-color .15s ease;
+  }
+  .reset-btn:hover{
+    background: rgba(57,255,136,.18); border-color: rgba(57,255,136,.55);
+    transform: rotate(-45deg);
+  }
+  .stat.best .reset-btn{
+    border-color: rgba(159,216,255,.25);
+    background: rgba(159,216,255,.08); color: var(--blue);
+  }
+  .stat.best .reset-btn:hover{
+    background: rgba(159,216,255,.18); border-color: rgba(159,216,255,.5);
+  }
+  .reset-btn:active{ transform: rotate(-180deg) scale(.92); }
+
+  .bubble{
+    position: absolute; top: calc(100% + 12px); width: 250px;
+    padding: 12px 14px; border-radius: 14px;
+    background: #121b26; border: 1px solid rgba(57,255,136,.4);
+    box-shadow: 0 14px 34px rgba(0,0,0,.75), 0 0 20px rgba(57,255,136,.15);
+    font-size: 13px; line-height: 1.4; color: var(--text);
+    opacity: 0; visibility: hidden; transform: translateY(-6px) scale(.96);
+    transition: opacity .18s ease, transform .18s ease, visibility .18s;
+    z-index: 30;
+  }
+  .bubble.left{ left: 0; }
+  .bubble.right{ right: 0; border-color: rgba(159,216,255,.4); box-shadow: 0 14px 34px rgba(0,0,0,.75), 0 0 20px rgba(159,216,255,.15); }
+  .bubble.open{ opacity: 1; visibility: visible; transform: translateY(0) scale(1); }
+
+  .bubble::before{
+    content: ""; position: absolute; top: -7px; width: 12px; height: 12px;
+    background: #121b26; transform: rotate(45deg);
+  }
+  .bubble.left::before{ left: 24px; border-left: 1px solid rgba(57,255,136,.4); border-top: 1px solid rgba(57,255,136,.4); }
+  .bubble.right::before{ right: 24px; border-left: 1px solid rgba(159,216,255,.4); border-top: 1px solid rgba(159,216,255,.4); }
+
+  .bubble p{ margin: 0 0 10px; }
+  .bubble-actions{ display: flex; gap: 8px; justify-content: flex-end; }
+  .b-btn{
+    padding: 6px 11px; border-radius: 8px; border: 0; font-size: 12px; font-weight: 600; cursor: pointer;
+    transition: filter .15s ease, transform .1s ease;
+  }
+  .b-btn:active{ transform: scale(.95); }
+  .b-btn.confirm-green{ background: var(--neon); color: #06130b; }
+  .b-btn.confirm-blue{ background: var(--blue); color: #061018; }
+  .b-btn.cancel{ background: rgba(255,255,255,.08); color: var(--muted); }
+  .b-btn:hover{ filter: brightness(1.1); }
+  .field{
+    position: relative; width: 100%; height: clamp(300px, 65vh, 560px); border-radius: 20px; overflow: hidden; cursor: crosshair; touch-action: manipulation;
+    background: repeating-linear-gradient(0deg, rgba(57,255,136,.045) 0 1px, transparent 1px 44px), repeating-linear-gradient(90deg, rgba(57,255,136,.045) 0 1px, transparent 1px 44px), radial-gradient(90% 90% at 50% 0%, #142030 0%, #0b1119 60%, #070b10 100%);
+    border: 1px solid rgba(57,255,136,.28); box-shadow: inset 0 0 70px rgba(0,0,0,.75), inset 0 0 0 1px rgba(255,255,255,.03), 0 0 45px rgba(57,255,136,.10), 0 24px 60px rgba(0,0,0,.55);
+  }
+  .square{
+    position: absolute; left: 0; top: 0; width: 64px; height: 64px; padding: 0; border: 0; border-radius: 16px; cursor: pointer; touch-action: none; outline: none;
+    background: linear-gradient(150deg, #a6ffcb 0%, #39ff88 45%, #16c96a 100%);
+    box-shadow: 0 0 12px var(--neon), 0 0 34px var(--neon-soft), inset 0 0 14px rgba(255,255,255,.55);
+    transition: left .13s cubic-bezier(.2,.9,.3,1), top .13s cubic-bezier(.2,.9,.3,1), width .15s ease, height .15s ease, transform .08s ease;
+    animation: glow 1.6s ease-in-out infinite; will-change: left, top, transform;
+  }
+  .square:focus-visible{ box-shadow: 0 0 0 3px rgba(255,255,255,.7), 0 0 30px var(--neon); }
+  .square.pop{ transform: scale(.78); }
+  @keyframes glow{
+    0%, 100%{ box-shadow: 0 0 10px var(--neon), 0 0 26px var(--neon-soft), inset 0 0 14px rgba(255,255,255,.5); }
+    50%{ box-shadow: 0 0 18px var(--neon), 0 0 48px rgba(57,255,136,.85), inset 0 0 18px rgba(255,255,255,.7); }
+  }
+  .ripple{ position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; border: 2px solid rgba(57,255,136,.9); pointer-events: none; animation: ripple .5s ease-out forwards; }
+  @keyframes ripple{ from{ transform: scale(.4); opacity: 1; } to { transform: scale(7); opacity: 0; } }
+  .hint{ margin: 0; text-align: center; font-size: 13px; letter-spacing: .04em; color: var(--muted); }
+  @media (max-width: 480px){
+    .stat{ padding: 8px 12px; border-radius: 12px; }
+    .stat .value{ font-size: 22px; }
+    .field{ border-radius: 16px; }
+    .bubble{ width: 220px; font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+  <div class="game">
+    <div class="hud">
+      <div class="stat-wrap">
+        <div class="stat" id="scoreCard">
+          <span class="label">Очки</span>
+          <span class="value" id="score">0</span>
+          <button class="reset-btn" id="toggleScoreBubble" type="button" title="Сбросить очки" aria-label="Сбросить очки">↻</button>
+        </div>
+        <div class="bubble left" id="scoreBubble" role="dialog">
+          <p>Если вы хотите сбросить очки, то автоматом сбросятся и рекорды.</p>
+          <div class="bubble-actions">
+            <button class="b-btn cancel" type="button" data-close>Отмена</button>
+            <button class="b-btn confirm-green" id="confirmResetAll" type="button">Сбросить всё</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="stat-wrap">
+        <div class="stat best" id="bestCard">
+          <span class="label">Рекорд</span>
+          <span class="value" id="best">1</span>
+          <button class="reset-btn" id="toggleBestBubble" type="button" title="Сбросить рекорд" aria-label="Сбросить рекорд">↻</button>
+        </div>
+        <div class="bubble right" id="bestBubble" role="dialog">
+          <p>Можно сбросить только рекорды, но очки тогда не сбросятся.</p>
+          <div class="bubble-actions">
+            <button class="b-btn cancel" type="button" data-close>Отмена</button>
+            <button class="b-btn confirm-blue" id="confirmResetBest" type="button">Сбросить рекорд</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="field" id="field"><button class="square" id="square" type="button" aria-label="Поймай квадрат"></button></div>
+    <p class="hint">Каждые 15 очков повышают рекорд-уровень — квадрат становится меньше 😉</p>
+  </div>
+<script>
+(function () {
+  'use strict';
+  const field = document.getElementById('field');
+  const square = document.getElementById('square');
+  const scoreEl = document.getElementById('score');
+  const bestEl = document.getElementById('best');
+  const scoreCard = document.getElementById('scoreCard');
+  const bestCard = document.getElementById('bestCard');
+
+  const toggleScoreBubble = document.getElementById('toggleScoreBubble');
+  const toggleBestBubble = document.getElementById('toggleBestBubble');
+  const scoreBubble = document.getElementById('scoreBubble');
+  const bestBubble = document.getElementById('bestBubble');
+  const confirmResetAll = document.getElementById('confirmResetAll');
+  const confirmResetBest = document.getElementById('confirmResetBest');
+
+  const POINTS_PER_LEVEL = 15;
+  let score = 0;
+  let levelPoints = 0;
+  let bestLevel = 1;
+
+  function loadLocalBest() {
+    try {
+      const saved = parseInt(localStorage.getItem('catch_square_level') || '1', 10);
+      bestLevel = saved >= 1 ? saved : 1;
+      levelPoints = (bestLevel - 1) * POINTS_PER_LEVEL;
+    } catch (e) {
+      bestLevel = 1;
+      levelPoints = 0;
+    }
+    bestEl.textContent = bestLevel;
+  }
+  loadLocalBest();
+
+  function closeBubbles() {
+    scoreBubble.classList.remove('open');
+    bestBubble.classList.remove('open');
+  }
+
+  toggleScoreBubble.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const isOpen = scoreBubble.classList.contains('open');
+    closeBubbles();
+    if (!isOpen) scoreBubble.classList.add('open');
+  });
+
+  toggleBestBubble.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const isOpen = bestBubble.classList.contains('open');
+    closeBubbles();
+    if (!isOpen) bestBubble.classList.add('open');
+  });
+
+  document.querySelectorAll('[data-close]').forEach((btn) => {
+    btn.addEventListener('click', closeBubbles);
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!scoreBubble.contains(e.target) && !bestBubble.contains(e.target)) {
+      closeBubbles();
+    }
+  });
+
+  confirmResetAll.addEventListener('click', () => {
+    score = 0;
+    levelPoints = 0;
+    bestLevel = 1;
+    scoreEl.textContent = '0';
+    bestEl.textContent = '1';
+    try { localStorage.removeItem('catch_square_level'); } catch (err) {}
+    scoreCard.classList.remove('bump'); void scoreCard.offsetWidth; scoreCard.classList.add('bump');
+    bestCard.classList.remove('bump'); void bestCard.offsetWidth; bestCard.classList.add('bump');
+    closeBubbles();
+    placeSquare();
+  });
+
+  confirmResetBest.addEventListener('click', () => {
+    levelPoints = 0;
+    bestLevel = 1;
+    bestEl.textContent = '1';
+    try { localStorage.removeItem('catch_square_level'); } catch (err) {}
+    bestCard.classList.remove('bump'); void bestCard.offsetWidth; bestCard.classList.add('bump');
+    closeBubbles();
+  });
+
+  let size = 64, curX = 0, curY = 0;
+  function computeSize() {
+    const rect = field.getBoundingClientRect();
+    const base = Math.min(Math.min(rect.width, rect.height) * 0.18, 72);
+    return Math.max(34, base - Math.min(score * 0.9, 26));
+  }
+  function placeSquare() {
+    const rect = field.getBoundingClientRect(); if (rect.width === 0 || rect.height === 0) return;
+    size = computeSize(); square.style.width = size + 'px'; square.style.height = size + 'px';
+    const maxX = Math.max(0, rect.width - size), maxY = Math.max(0, rect.height - size), minDist = Math.hypot(maxX, maxY) * 0.35;
+    let x = 0, y = 0;
+    for (let i = 0; i < 12; i++) {
+      x = Math.random() * maxX; y = Math.random() * maxY;
+      if (Math.hypot(x - curX, y - curY) >= minDist) break;
+    }
+    curX = x; curY = y; square.style.left = x + 'px'; square.style.top = y + 'px';
+  }
+  function spawnRipple(clientX, clientY) {
+    const rect = field.getBoundingClientRect(); const r = document.createElement('div'); r.className = 'ripple';
+    r.style.left = (clientX - rect.left) + 'px'; r.style.top = (clientY - rect.top) + 'px';
+    field.appendChild(r); setTimeout(() => r.remove(), 500);
+  }
+  function catchSquare(e) {
+    e.preventDefault();
+    closeBubbles();
+    score++;
+    levelPoints++;
+    scoreEl.textContent = score;
+    scoreCard.classList.remove('bump'); void scoreCard.offsetWidth; scoreCard.classList.add('bump');
+    if (typeof e.clientX === 'number') spawnRipple(e.clientX, e.clientY);
+    square.classList.add('pop'); setTimeout(() => square.classList.remove('pop'), 90);
+
+    const currentLevel = Math.floor(levelPoints / POINTS_PER_LEVEL) + 1;
+    if (currentLevel > bestLevel) {
+      bestLevel = currentLevel;
+      bestEl.textContent = bestLevel;
+      bestCard.classList.remove('bump'); void bestCard.offsetWidth; bestCard.classList.add('bump');
+      try { localStorage.setItem('catch_square_level', String(bestLevel)); } catch (err) {}
+    }
+    placeSquare();
+  }
+  square.addEventListener('pointerdown', catchSquare);
+  square.addEventListener('contextmenu', (e) => e.preventDefault());
+  placeSquare();
+  let resizeRAF = null;
+  function onResize(){
+    if (resizeRAF) return;
+    resizeRAF = requestAnimationFrame(()=>{ resizeRAF = null; square.style.transition = 'none'; placeSquare(); requestAnimationFrame(()=>{ square.style.transition = ''; }); });
+  }
+  if ('ResizeObserver' in window) { new ResizeObserver(onResize).observe(field); }
+  window.addEventListener('resize', onResize); window.addEventListener('orientationchange', onResize);
+  requestAnimationFrame(() => {
+    placeSquare(); square.style.transform = 'scale(0)';
+    requestAnimationFrame(() => { square.style.transition = 'transform .3s cubic-bezier(.2,1.4,.4,1)'; square.style.transform = 'scale(1)'; setTimeout(() => { square.style.transition = ''; }, 320); });
+  });
+})();
+</script>
+</body>
+</html>
